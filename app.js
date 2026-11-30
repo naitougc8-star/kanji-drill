@@ -9,7 +9,7 @@ import { Marker } from './marker.js';
 import { extractTableColumns, fixKatakana, katakanaRuns } from './table.js';
 import { candidates, makeScorer, guessTarget, normalizeReading, lookupBrowser, commonKanji } from './yomi.js';
 import * as storage from './storage.js';
-import { migrate, wordsOf, addWords, groupsOf, createSet, deleteSet } from './sets.js';
+import { migrate, wordsOf, addWords, groupsOf, createSet, deleteSet, nextPhoto } from './sets.js';
 import { makeBackup, backupFileName, parseBackup, mergeBackup, dataSize, formatSize, STORAGE_LIMIT } from './backup.js';
 import { KIND_LABEL, kindOf, detectKind, isHeaderText, yomiWord, yomiParts } from './kinds.js';
 import { matchPoems, poemByNo, poemParts, checkKana, normalizeKana } from './hyakunin.js';
@@ -1342,6 +1342,50 @@ function folderNames() {
   return [...new Set([...state.folders, ...state.sets.map((s) => s.folder).filter(Boolean)])];
 }
 
+/**
+ * 選んでいるテストの、チェックを入れた写真(2 つ以上)を 1 つにまとめる。まとめた後の名前を入れてもらう。
+ * まとめた写真は、いちばん小さい写真の番号にそろえる(手で追加した語・以前の語だけなら、新しい写真の番号)。
+ */
+async function onGroupMerge() {
+  const set = state.sets.find((s) => s.id === state.currentSet);
+  if (!set) return;
+  const groups = groupsOf(state.words, set.id).filter((g) => g.words.length && g.words.every((w) => w.enabled));
+  if (groups.length < 2) {
+    showMessage(`まとめる写真に、2 つ以上チェックを入れてください(選んでいるテスト「${set.name}」の中の写真)。`);
+    return;
+  }
+  const labels = groups.map((g) => groupLabelOf(set, g));
+  const n = groups.reduce((k, g) => k + g.words.length, 0);
+  const input = await ask(
+    `「${set.name}」の ${labels.map((l) => `「${l}」`).join('')}(合わせて ${n} 問)を 1 つにまとめます。` +
+      `まとめた後の名前(${GROUP_NAME_MAX} 文字まで)。まとめたあとは、元に戻せません。`,
+    labels[0],
+  );
+  if (input === null) return;
+  const name = input.trim();
+  if ([...name].length > GROUP_NAME_MAX) {
+    showMessage(`名前は ${GROUP_NAME_MAX} 文字までです(いまは ${[...name].length} 文字)。`);
+    return;
+  }
+  hideMessage();
+  const nums = groups.map((g) => g.key).filter((k) => /^\d+$/.test(k)).map(Number);
+  const target = nums.length ? Math.min(...nums) : nextPhoto(state.words, set.id);
+  const now = Date.now();
+  for (const g of groups) {
+    for (const w of g.words) {
+      w.photo = target;
+      w.updatedAt = now;
+    }
+  }
+  set.groupNames = { ...(set.groupNames || {}) };
+  for (const g of groups) delete set.groupNames[g.key];
+  if (name) set.groupNames[target] = name;
+  set.updatedAt = now;
+  persist();
+  renderWordList();
+  showMessage(`${labels.length} つの写真を${name ? `「${name}」に` : ' 1 つに'}まとめました(${n} 問)。`, 'info');
+}
+
 /** フォルダーを作る(テストは、あとで「フォルダーに入れる」で入れる) */
 async function onFolderNew() {
   const input = await ask(`新しいフォルダーの名前(${FOLDER_NAME_MAX} 文字まで。例: 2学期中間確認テスト)`, '');
@@ -2577,6 +2621,7 @@ function init() {
   $('btn-set-delete').addEventListener('click', onSetDelete);
   $('btn-set-folder').addEventListener('click', onSetFolder);
   $('btn-folder-new').addEventListener('click', onFolderNew);
+  $('btn-group-merge').addEventListener('click', onGroupMerge);
   $('btn-export').addEventListener('click', onExport);
   // データの渡し方: ファイル / QR コード
   for (const r of document.querySelectorAll('input[name="sync-mode"]')) {

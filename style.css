@@ -400,7 +400,8 @@ details.fold > summary:focus-visible { outline: 2px solid var(--accent); outline
 .tree-name { border: 0; background: transparent; color: inherit; font: inherit; font-size: 17px; font-weight: 700; text-align: left; padding: 6px 4px; cursor: pointer; flex: 0 1 auto; }
 .tree-set.current .tree-name { color: var(--accent); }
 .tree-count { color: var(--muted); font-size: 14px; white-space: nowrap; }
-.tree-groups { list-style: none; margin: 0; padding: 0 0 6px 50px; }
+/* 写真は、テストより 1 段右に(写真のチェックが、テストの名前の下にそろう) */
+.tree-groups { list-style: none; margin: 0; padding: 0 0 6px 84px; }
 .tree-group label { display: flex; align-items: center; gap: 8px; min-height: 40px; }
 .tree-group input:disabled + .tree-gname { color: var(--muted); }
 .tree-empty { color: var(--muted); font-size: 14px; padding: 6px 0; }

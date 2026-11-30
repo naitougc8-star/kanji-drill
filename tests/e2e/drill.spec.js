@@ -681,3 +681,39 @@ test('フォルダー: チェックを入れたフォルダーを、中のテス
   expect(stored.words.map((x) => x.word)).toEqual(['川']);
   expect(stored.folders).toEqual(['空のフォルダー']);
 });
+
+test('写真をまとめる: 選んでいるテストの、チェックを入れた写真を 1 つにまとめ、名前を付ける', async ({ page }) => {
+  await page.goto('./');
+  await page.evaluate(() => {
+    localStorage.clear();
+    const w = (id, photo, word, enabled = true) => ({ id, setId: 's', word, reading: 'よみ', enabled, photo });
+    localStorage.setItem('kakitori-drill.v1', JSON.stringify({
+      sets: [{ id: 's', name: 'テスト 表面', groupNames: { 1: '漢字1', 2: '漢字2', 3: '漢字3', 4: '百人一首1' } }],
+      words: [w('1', 1, '海'), w('2', 1, '山'), w('3', 2, '川'), w('4', 3, '空'), w('5', 4, '花', false)],
+      currentSet: 's',
+      settings: { drillSets: ['s'] },
+    }));
+  });
+  await page.reload();
+  await expect(page.locator('body')).toHaveAttribute('data-ready', '1');
+  const names = () => page.locator('#set-tree .tree-gname').allTextContents();
+  expect(await names()).toEqual(['漢字1', '漢字2', '漢字3', '百人一首1']);
+  // 写真は、テストより右にずらして出す
+  const testX = (await page.locator('#set-tree .tree-set .tree-row .tree-check').boundingBox()).x;
+  const photoX = (await page.locator('#set-tree .tree-group input').first().boundingBox()).x;
+  expect(photoX).toBeGreaterThan(testX + 20);
+  // チェックの入った 漢字1〜3 をまとめる(百人一首1 はチェックなし)
+  await page.click('#btn-group-merge');
+  await expect(page.locator('#ask-text')).toContainText('「漢字1」「漢字2」「漢字3」(合わせて 4 問)を 1 つにまとめます');
+  await page.locator('#ask-input').fill('漢字');
+  await page.locator('#ask-ok').click();
+  await expect(page.locator('#message')).toContainText('3 つの写真を「漢字」にまとめました(4 問)');
+  expect(await names()).toEqual(['漢字', '百人一首1']);
+  await expect(page.locator('#set-tree .tree-group[data-group="1"] .tree-count')).toHaveText('(4 問)');
+  await expect(page.locator('.group-head[data-group="1"] .gname')).toHaveText('漢字');
+  // 1 つしかチェックがなければ、まとめない
+  await page.locator('#set-tree .tree-group[data-group="4"] input').check();
+  await page.locator('#set-tree .tree-group[data-group="1"] input').uncheck();
+  await page.click('#btn-group-merge');
+  await expect(page.locator('#message')).toContainText('2 つ以上チェックを入れてください');
+});
