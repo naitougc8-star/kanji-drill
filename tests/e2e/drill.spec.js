@@ -717,3 +717,29 @@ test('写真をまとめる: 選んでいるテストの、チェックを入れ
   await page.click('#btn-group-merge');
   await expect(page.locator('#message')).toContainText('2 つ以上チェックを入れてください');
 });
+
+test('写真をまとめる: 選んでいないテスト(裏面)の写真にチェックがあれば、そのテストでまとめる', async ({ page }) => {
+  await page.goto('./');
+  await page.evaluate(() => {
+    localStorage.clear();
+    const w = (id, setId, photo, word, enabled) => ({ id, setId, word, reading: 'よみ', enabled, photo });
+    localStorage.setItem('kakitori-drill.v1', JSON.stringify({
+      sets: [
+        { id: 'a', name: 'テスト 表面', groupNames: { 1: '漢字1', 2: '百人一首1' } },
+        { id: 'b', name: 'テスト 裏面', groupNames: { 1: '漢字8', 2: '漢字9', 3: '漢字10' } },
+      ],
+      words: [w('1', 'a', 1, '海', false), w('2', 'a', 2, '山', false), w('3', 'b', 1, '川', true), w('4', 'b', 2, '空', true), w('5', 'b', 3, '花', true)],
+      currentSet: 'a', // 選んでいるのは 表面
+      settings: { drillSets: ['b'], treeOpen: ['a', 'b'] },
+    }));
+  });
+  await page.reload();
+  await expect(page.locator('body')).toHaveAttribute('data-ready', '1');
+  await page.click('#btn-group-merge');
+  await expect(page.locator('#ask-text')).toContainText('「テスト 裏面」の 「漢字8」「漢字9」「漢字10」(合わせて 3 問)');
+  await page.locator('#ask-input').fill('漢字8〜10');
+  await page.locator('#ask-ok').click();
+  await expect(page.locator('#message')).toContainText('3 つの写真を「漢字8〜10」にまとめました(3 問)');
+  await expect(page.locator('#set-tree .tree-set[data-set="b"] .tree-gname')).toHaveText(['漢字8〜10']);
+  await expect(page.locator('#set-tree .tree-set[data-set="a"] .tree-gname')).toHaveText(['漢字1', '百人一首1']); // 表面はそのまま
+});

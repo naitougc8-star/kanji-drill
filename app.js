@@ -1342,18 +1342,31 @@ function folderNames() {
   return [...new Set([...state.folders, ...state.sets.map((s) => s.folder).filter(Boolean)])];
 }
 
+/** テストの中の、チェックを入れた写真 */
+function checkedGroups(set) {
+  return groupsOf(state.words, set.id).filter((g) => g.words.length && g.words.every((w) => w.enabled));
+}
+
 /**
- * 選んでいるテストの、チェックを入れた写真(2 つ以上)を 1 つにまとめる。まとめた後の名前を入れてもらう。
+ * チェックを入れた写真(同じテストの中で 2 つ以上)を 1 つにまとめる。まとめた後の名前を入れてもらう。
+ * まとめるテスト: 選んでいるテストに 2 つ以上チェックがあればそのテスト、なければ 2 つ以上チェックのあるテスト
+ * (選んでいるテストでなくてもよい。そういうテストがいくつかあるときは、どれかを選んでもらう)。
  * まとめた写真は、いちばん小さい写真の番号にそろえる(手で追加した語・以前の語だけなら、新しい写真の番号)。
  */
 async function onGroupMerge() {
-  const set = state.sets.find((s) => s.id === state.currentSet);
-  if (!set) return;
-  const groups = groupsOf(state.words, set.id).filter((g) => g.words.length && g.words.every((w) => w.enabled));
-  if (groups.length < 2) {
-    showMessage(`まとめる写真に、2 つ以上チェックを入れてください(選んでいるテスト「${set.name}」の中の写真)。`);
+  const cur = state.sets.find((s) => s.id === state.currentSet);
+  const ready = state.sets.filter((s) => checkedGroups(s).length >= 2);
+  let set;
+  if (cur && ready.includes(cur)) set = cur;
+  else if (ready.length === 1) set = ready[0];
+  else if (ready.length > 1) {
+    showMessage(`チェックを入れた写真が、いくつかのテスト(${ready.map((s) => `「${s.name}」`).join('')})にあります。まとめるテストの名前をタップして選んでから、もう一度押してください。`);
+    return;
+  } else {
+    showMessage('まとめる写真に、同じテストの中で 2 つ以上チェックを入れてください。');
     return;
   }
+  const groups = checkedGroups(set);
   const labels = groups.map((g) => groupLabelOf(set, g));
   const n = groups.reduce((k, g) => k + g.words.length, 0);
   const input = await ask(
